@@ -1,0 +1,6 @@
+{
+  "listen": "127.0.0.1:8080",
+  "mysql_dsn": "",
+  "key_file": "./data/mysql/accounts.key",
+  "run_dir": "./data/mysql"
+}

@@ -1,0 +1,593 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>猫来了 · 账号控制台</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath fill='%235346bd' d='M4 17V5l9 5a21 21 0 0 1 10 0l9-5v12c6 20-34 20-28 0'/%3E%3Cpath d='M12 17v3m12-3v3m-8 3 2 1 2-1' stroke='white' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/console.css?v=pull-view-1">
+  <script defer src="/console.js?v=pull-view-1"></script>
+</head>
+<body>
+  <div id="entry">
+    <form id="owner-login" method="post" action="/api/login" aria-labelledby="entry-title">
+      <header>
+        <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+          <path d="M4 17V5l9 5a21 21 0 0 1 10 0l9-5v12c6 20-34 20-28 0" fill="currentColor"/>
+          <path d="M12 17v3m12-3v3m-8 3 2 1 2-1" stroke="white" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <h1>猫来了 · 账号控制台</h1>
+      </header>
+      <h2 id="entry-title">主账号登录</h2>
+      <p>使用游戏主账号登录，管理名下的账号与任务。</p>
+      <label>主账号手机号或 ID<input name="account" autocomplete="section-owner username" required></label>
+      <label>游戏密码<input name="password" type="password" autocomplete="section-owner current-password" required></label>
+      <button class="primary" type="submit" disabled>登录控制台</button>
+      <p id="entry-status" role="status">正在检查登录状态…</p>
+      <noscript>请启用 JavaScript 后重新加载页面。</noscript>
+    </form>
+  </div>
+
+  <template id="console-template">
+  <aside id="sidebar">
+    <button type="button" id="account-picker" aria-controls="directory" aria-expanded="false">
+      <svg width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <path d="M4 17V5l9 5a21 21 0 0 1 10 0l9-5v12c6 20-34 20-28 0" fill="currentColor"/>
+        <path d="M12 17v3m12-3v3m-8 3 2 1 2-1" stroke="white" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <strong>猫来了</strong><span id="picker-label">切换账号</span>
+    </button>
+    <div id="directory">
+    <header>
+      <svg width="34" height="34" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+        <path d="M4 17V5l9 5a21 21 0 0 1 10 0l9-5v12c6 20-34 20-28 0" fill="currentColor"/>
+        <path d="M12 17v3m12-3v3m-8 3 2 1 2-1" stroke="white" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <h1>猫来了</h1>
+      <button id="settings-open">设置</button>
+      <button id="add" class="primary">添加账号</button>
+    </header>
+    <div class="owner-bar">
+      <button id="owner-account" class="account-entry" disabled>
+        <small id="owner-guild">主账号</small>
+        <strong id="owner-name"></strong>
+        <small id="owner-id"></small>
+      </button>
+      <button id="logout">退出登录</button>
+    </div>
+    <p id="logout-error" class="error" role="alert"></p>
+    <div class="search-line">
+      <label class="search-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 6 6"/></svg>
+        <input type="search" id="search" aria-label="搜索账号" placeholder="昵称、ID 或公会" aria-keyshortcuts="/">
+      </label>
+      <button id="reload" title="刷新账号列表">刷新</button>
+    </div>
+    <div class="filters" id="account-filters" role="group" aria-label="筛选子账号">
+      <button data-view="all" aria-pressed="true">全部</button>
+      <button data-view="busy" aria-pressed="false">执行中</button>
+      <button data-view="error" aria-pressed="false">异常</button>
+    </div>
+    <div class="list-tools">
+      <p id="notice" role="status"></p>
+      <button id="toggle-guilds" aria-controls="accounts" hidden>全部展开</button>
+    </div>
+    <div id="accounts" role="group" aria-label="按公会分组的子账号"></div>
+    </div>
+  </aside>
+
+  <dialog id="guild-jobs" aria-labelledby="guild-jobs-title">
+    <header><h2 id="guild-jobs-title">公会批量配置</h2><button id="guild-close">关闭</button></header>
+    <div id="guild-body">
+      <div class="row"><strong>选择公会</strong><button id="guild-all">全选公会</button>
+        <label><input id="guild-owner" type="checkbox">包含主号</label></div>
+      <div id="guild-options"></div>
+      <p>仅修改已添加的账号。人数统计不含主号，勾选后计入。新加入的成员不会自动套用。</p>
+      <div class="row"><strong>选择任务</strong><button id="guild-copy">复制当前账号已开启项</button><button id="guild-reset">清空选择</button></div>
+      <p>复制只会勾选开启项。选择「不变」会保留每个账号原来的设置。</p>
+      <div id="guild-tasks"></div>
+    </div>
+    <footer><div><strong id="guild-count"></strong><p id="guild-message" role="status"></p></div>
+      <button class="primary" id="guild-apply" disabled>应用配置</button></footer>
+  </dialog>
+
+  <dialog id="login-dialog" aria-labelledby="login-title">
+    <form id="add-form" method="post">
+      <h2 id="login-title">添加账号</h2>
+      <p>登录成功后，该账号将绑定到主账号 <strong id="bind-owner"></strong>，可参与批量操作和多账号协作。其他主账号和已归属其他主账号的子账号无法添加。</p>
+      <label>手机号或 ID<input name="account" autocomplete="section-binding username" required autofocus></label>
+      <label>密码<input name="password" type="password" autocomplete="section-binding current-password" required></label>
+      <p id="login-error" role="alert"></p>
+      <div class="row"><button type="button" id="cancel">取消</button><button class="primary">登录并绑定</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <form id="settings-form">
+      <header>
+        <h2 id="settings-title">主账号设置</h2>
+        <button id="settings-close" type="button">关闭</button>
+      </header>
+      <p>这些设置仅应用于当前主账号和已绑定的账号。请在各账号的「自动任务」中管理该账号的开关。</p>
+      <input id="settings-search" type="search" placeholder="搜索设置名称或配置键" aria-label="搜索设置">
+      <div id="settings-fields"></div>
+      <p id="settings-status" role="status"></p>
+      <div class="row">
+        <button type="button" id="settings-reload">重新读取</button>
+        <button class="primary" id="settings-save" disabled>保存修改</button>
+      </div>
+    </form>
+  </dialog>
+
+  <main>
+    <h2 id="empty">请先选择账号</h2>
+    <article hidden id="workspace">
+      <header>
+        <div>
+          <h2 id="current"></h2>
+          <p id="status"></p>
+        </div>
+        <div class="row">
+          <a id="play" target="_blank" rel="noopener noreferrer">进入游戏 ↗</a>
+          <button data-command="reconnect">重连</button>
+          <small id="owner-protected" hidden>主账号不可删除</small>
+          <button data-command="delete" class="danger">删除账号</button>
+        </div>
+      </header>
+      <p id="warning" role="status"></p>
+      <details id="guild-errors" hidden>
+        <summary id="guild-error-count"></summary>
+        <div id="guild-error-list"></div>
+      </details>
+      <nav aria-label="功能">
+        <button aria-controls="daily" aria-current="page">日常与公会</button>
+        <button aria-controls="reports">公会报表</button>
+        <button aria-controls="island">小岛与转盘</button>
+        <button aria-controls="game">宝箱与龙</button>
+        <button aria-controls="mining">挖矿与海滩</button>
+        <button aria-controls="event">活动与邮件</button>
+        <button aria-controls="coop">多账号协作</button>
+        <button aria-controls="timers">自动任务</button>
+        <button aria-controls="records">执行日志</button>
+      </nav>
+      <label id="scope-label">操作范围
+        <select id="scope">
+          <option value="single">仅当前账号</option>
+          <option value="family">当前公会</option>
+          <option value="all">全部账号</option>
+        </select>
+        <span id="scope-count" role="status"></span>
+      </label>
+      <section id="daily">
+        <h3>账号与日常</h3>
+        <div class="row">
+          <button data-action="account-info">本地账号信息</button>
+          <button data-action="check-online">检查在线状态</button>
+          <button data-action="user-info">实时资源详情</button>
+          <button data-action="update-user-data" data-note="从游戏服读取账号资源，更新本机的召唤石和炮弹记录。">更新资源记录</button>
+        </div>
+        <div class="row">
+          <button data-action="daily-progress">查看每日任务进度</button>
+          <button data-action="claim-daily-tasks" data-note="领取符合条件的每日任务奖励并处理每日礼盒，不领取邮件。">领取每日任务</button>
+          <button data-action="reward-sweep" data-note="补领公会签到三档、个人和公会任务奖励，不开礼盒，不发聊天，不领取邮件。">补领签到和任务</button>
+          <button data-action="six-energy">六次能量</button>
+        </div>
+        <div class="row">
+          <label>日常转盘上限<input id="daily-limit" type="number" value="0" min="0" max="100" step="1" required></label>
+          <label>宠物零食和爱心<select id="daily-pets"><option value="0">不使用</option><option value="1">按任务使用</option></select></label>
+          <label>赠送拼图<select id="daily-gift"><option value="0">不赠送</option><option value="1">给名下好友 1 片</option></select></label>
+          <label>护盾任务建造<select id="daily-build"><option value="0">不建造</option><option value="1">仅活动公会，消耗金币</option></select></label>
+          <button data-action="run-daily" data-params="draw_limit=daily-limit pets=daily-pets gift=daily-gift build=daily-build" data-note="前后处理礼盒，按需收矿金，领取个人和公会任务。转盘上限按每号计算，非零时会消耗能量并处理攻击和偷取。不会领取邮件。">执行完整日常</button>
+        </div>
+        <div class="row">
+          <label>转盘额度<input id="wheel" type="number" value="5" min="5" step="5" required></label>
+          <button data-action="play-wheel" data-params="amount=wheel" data-note="每 5 点转一次。">幸运转盘</button>
+        </div>
+        <h3>公会</h3>
+        <div class="row">
+          <button data-action="guild-sign-status">查询公会签到</button>
+          <button data-action="guild-status">公会状态</button>
+          <button data-action="claim-guild-rewards">周六奖励</button>
+          <button data-action="unlock-workers">解锁工人</button>
+        </div>
+        <div class="row">
+          <button data-action="family-sign" data-params="upgrade=sign-upgrade shop=sign-shop" data-note="先执行公会签到，执行个人签到、幸运转盘和能量，再尝试领取三档签到奖励、助力道具和矿金，向公会发送 Hi，最后领取每日和公会任务奖励。不领取邮件。">公会签到</button>
+          <button data-action="sign-rewards" data-note="先检查三档公会签到奖励，只尝试领取未领的档位，不重复签到、不发送聊天消息、不领取邮件。">补领签到奖励</button>
+        </div>
+        <div class="row">
+          <label>签到时升级转盘
+            <select id="sign-upgrade"><option value="0">关闭</option><option value="1">开启，消耗升级材料</option></select>
+          </label>
+          <label>签到时购买公会商品
+            <select id="sign-shop"><option value="0">关闭</option><option value="1">开启，消耗公会币</option></select>
+          </label>
+        </div>
+        <h3>动物</h3>
+        <details class="animal-panel" id="pull-overview">
+          <summary>查看全部公会拉取规则</summary>
+          <p>只读，包含主账号。展开公会可查看每个账号的行号和跟随名单。收起后重新展开可刷新。</p>
+          <p id="pull-summary" role="status"></p>
+          <div id="pull-groups"></div>
+        </details>
+        <div class="row">
+          <button data-action="animal-board">查看拉取队伍</button>
+          <button data-action="pull-animals">拉动物</button>
+          <button data-action="cancel-pull">取消拉取</button>
+          <label>主账号公会补位<select id="fill-leader"><option value="1">优先原规则，空闲时跟主号</option><option value="0">严格按原规则</option></select></label>
+        </div>
+        <div class="row">
+          <label>当前账号拉取规则
+            <input id="pull-rows" list="rules" placeholder="1235 或 1,2,3,5" required pattern="0|[1-6]{1,6}|[1-6](,[1-6]){1,5}">
+          </label>
+          <datalist id="rules">
+            <option value="1,2,3,4,5,6">全拉</option><option value="0">不拉</option>
+            <option value="1,2,3">前 3 行</option><option value="4,5,6">后 3 行</option>
+          </datalist>
+          <button data-command="save">仅保存当前账号规则</button>
+        </div>
+        <details class="animal-panel" id="guild-repull">
+          <summary id="repull-title">公会统一规则与重拉</summary>
+          <p>对当前主账号名下该公会全部账号生效，独立于上方动作范围。选择行号会先取消原有队伍，再按新规则重拉。</p>
+          <div class="row">
+            <label>公会统一行号
+              <input id="repull-rows" list="guild-rules" placeholder="1235 或 1,2,3,5" required pattern="-1|0|[1-6]{1,6}|[1-6](,[1-6]){1,5}">
+            </label>
+            <datalist id="guild-rules">
+              <option value="1,2,3,4,5,6">全拉</option><option value="0">停拉，保留队伍</option><option value="-1">停拉，取消队伍</option>
+            </datalist>
+            <button data-animal="repull" class="danger">应用公会规则</button>
+          </div>
+          <small>填 0 仅保存停拉规则，填 -1 同时取消现有队伍。</small>
+        </details>
+        <details class="animal-panel" id="animal-plan">
+          <summary>主账号周期拉取与公会对战分配</summary>
+          <p>范围为当前主账号及其全部子账号。自动任务会改变游戏进度。公会对战分配会改写拉取规则，可能取消已有队伍并重拉，也会取消其他公会中规则为 0 的账号正在拉取的队伍。</p>
+          <fieldset id="animal-settings" disabled>
+            <div class="row">
+              <label>周期拉取（每 30 分钟）<select id="animal-periodic"><option value="off">关闭</option><option value="on">开启</option></select></label>
+              <label>每日 07:05 公会对战分配<select id="animal-morning"><option value="off">关闭</option><option value="on">开启</option></select></label>
+            </div>
+            <div class="row">
+              <label>积分较高方行号<input id="auto_pull_1" list="rules" pattern="0|[1-6]{1,6}|[1-6](,[1-6]){1,5}"></label>
+              <label>积分较低方行号<input id="auto_pull_2" list="rules" pattern="0|[1-6]{1,6}|[1-6](,[1-6]){1,5}"></label>
+              <label>早间重置为前 3 行的公会 ID<input id="reset_three_guilds" placeholder="留空则全部重置为 6 行" pattern="[0-9]+(,[0-9]+)*"></label>
+              <label>优先全拉公会 ID<input id="auto_pull_familyIds" placeholder="多个 ID 用英文逗号分隔" pattern="[0-9]+(,[0-9]+)*"></label>
+            </div>
+            <small>周期拉取在周一至周六 07:00 至 23:30 前执行，与单号定时任务分别控制。分配前请先保存双方行号。优先公会全拉时，名下的对方公会停拉。</small>
+          </fieldset>
+          <div class="row">
+            <button data-animal="reload">重新读取</button>
+            <button data-animal="save" class="primary" disabled>保存计划</button>
+            <button data-animal="preview" disabled>预览分配</button>
+            <button data-animal="apply" class="danger" disabled>立即分配并重拉</button>
+          </div>
+          <p id="animal-status" role="status"></p>
+        </details>
+      </section>
+      <section id="reports" hidden>
+        <h3>资源与进度</h3>
+        <div class="row">
+          <button data-action="family-energy">公会能量</button>
+          <button data-action="family-day-task">公会每日任务</button>
+          <button data-action="today-animal">今日动物</button>
+          <button data-action="friend-boss-cannon">好友助战统计</button>
+          <button data-action="family-report">公会汇总</button>
+        </div>
+        <h3>账号状态</h3>
+        <div class="row">
+          <button data-action="event-status">当前活动与资源</button>
+          <button data-action="boss-status">龙与助战</button>
+          <button data-action="scheduled-tasks">定时任务详情</button>
+        </div>
+        <h3>任务奖励</h3>
+        <button data-action="claim-family-day-task">领取公会每日任务奖励</button>
+      </section>
+      <section id="island" hidden>
+        <h3>仇人排行与通缉</h3>
+        <div class="row">
+          <label>筛选<select id="isFriend"><option value="0">非好友</option><option value="1">好友</option></select></label>
+          <button data-action="enemy" data-params="isFriend">查询仇人</button>
+        </div>
+        <div class="row">
+          <label>目标 ID<input id="enemy-target" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+          <label>通缉后<select id="follow_draw"><option value="0">不转盘</option><option value="1">继续转盘，最多 160 次</option></select></label>
+          <button class="danger" data-action="police-enemy" data-params="target=enemy-target follow_draw" data-note="仅由当前账号在游戏中通缉指定玩家。">执行通缉</button>
+        </div>
+        <h3>建造小岛</h3>
+        <div class="row">
+          <label>次数<input id="build-amount" type="number" min="1" value="1" required></label>
+          <label>星数<input id="star" type="number" min="0" value="450" required></label>
+          <button data-action="build-up" data-params="amount=build-amount star">建造小岛</button>
+        </div>
+        <h3>转盘</h3>
+        <div class="row"><button data-action="draw-pet" data-note="仅在已有宠物不足四只时抽取一次，可能消耗道具。">抽取一只宠物</button></div>
+        <div class="row">
+          <label>次数<input id="draw-amount" type="number" min="1" value="1" required></label>
+          <label>倍率<input id="drawMulti" type="number" min="1" max="5" value="5" required></label>
+          <label>起始能量门槛<input id="stock" type="number" min="0" value="1" required></label>
+          <label>模式<select id="mode"><option value="0">不做任务</option><option value="1">优先攻击任务目标</option></select></label>
+          <label>转盘事件<select id="auto_events"><option value="0">停下手动处理</option><option value="1">自动攻击或偷取</option></select></label>
+          <label>转前升级宠物<select id="upgrade_pets"><option value="0">关闭</option><option value="1">经验足够时升级至多 20 级</option></select></label>
+          <label>好友礼盒助力<select id="help_box"><option value="0">关闭</option><option value="1">转后能量 ≤ 5 时助力一人</option></select></label>
+          <button data-action="draw" data-params="amount=draw-amount drawMulti stock mode auto_events upgrade_pets help_box" data-note="会领取能量并按星数调整倍率，启用自动处理会攻击或偷取其他玩家，每次转盘最多连续处理 8 次事件。">开始转盘</button>
+        </div>
+        <div class="row">
+          <button data-action="draw-reward-status">查看转盘奖励</button>
+          <button data-action="draw-rewards" data-note="按旧版流程检查个人任务、四档返利、矿金、礼盒和公会任务，仅尝试补领，不转盘、不领取邮件。">补领转盘奖励</button>
+        </div>
+        <h3>拼图</h3>
+        <div class="row">
+          <label>次数<input id="piece-amount" type="number" min="1" value="1" required></label>
+          <label>通用碎片<select id="useCommon"><option value="0">不使用</option><option value="1">允许使用</option></select></label>
+          <button data-action="set-piece" data-params="amount=piece-amount useCommon">合成拼图</button>
+          <button data-action="piece-requests">公会求赠列表</button>
+          <button data-action="piece-status">查看拼图缺口</button>
+        </div>
+        <div class="row">
+          <label>接收账号 ID<input id="gift-id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+          <label>碎片编号<input id="piece" type="number" min="1" max="10" required></label>
+          <label>赠送数量<input id="gift-count" type="number" min="1" value="1" required></label>
+          <button data-action="gift-piece" data-params="target=gift-id piece amount=gift-count" data-note="将从当前账号转出拼图碎片，赠送后无法撤回。">赠送碎片</button>
+        </div>
+      </section>
+      <section id="game" hidden>
+        <h3>宝箱</h3>
+        <div class="row">
+          <label>品质
+            <select id="quality"><option value="0">全部</option><option value="1">普通</option><option value="2">稀有</option><option value="3">传奇</option></select>
+          </label>
+          <label>数量<input id="boxes" type="number" value="1" required min="1"></label>
+          <button data-action="catch-boxes" data-params="quality amount=boxes" data-query="mode=once">抓自己一轮</button>
+          <button data-action="catch-boxes" data-params="quality amount=boxes" data-query="mode=keep">一直抓</button>
+          <button data-action="catch-boxes" data-params="quality amount=boxes" data-query="mode=other">抓别人</button>
+          <button data-action="refresh-boxes">刷新宝箱</button>
+        </div>
+        <h3>龙</h3>
+        <div class="row">
+          <button data-action="boss-status">查看龙与助战</button>
+          <button data-action="free-cannon">领取免费炮弹</button>
+          <button data-action="claim-boss-rewards">领取打龙奖励</button>
+          <button data-action="attack-help-boss" data-note="确认参战后登记 23 小时延迟领奖。">打帮助龙并延迟领奖</button>
+          <button data-action="attack-help-boss-now">打帮助龙并立即领奖</button>
+          <button data-action="single-boss-attack" data-note="对每条符合条件的帮助龙使用炮弹。">单轮助战</button>
+        </div>
+        <div class="row">
+          <label>邀请好友 ID<input id="invite" pattern="[0-9]+(,[0-9]+)*" placeholder="英文逗号分隔，选填"></label><button data-action="attack-own-boss" data-params="invite">打自己的龙</button>
+          <button data-action="attack-own-boss" data-query="mode=4400" data-params="invite">打 4400 血</button>
+          <button data-action="attack-own-boss" data-query="mode=5000" data-note="可能消耗公会资源购买炮弹并召唤龙。">打自己 5000 龙</button>
+        </div>
+        <h3>糖果树</h3>
+        <div class="row">
+          <label>最多尝试次数<input id="candy" type="number" min="1" value="1" required></label>
+          <button data-action="hit-own-candy" data-params="amount=candy" data-note="自己的糖果树命中一颗即停。">打自己的糖果</button>
+          <small>自己的糖果树命中一颗即停。</small>
+          <button data-action="refresh-candy">刷新糖果</button>
+        </div>
+        <div class="row">
+          <label>目标 ID<input id="candy-id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+          <label>目标品质<select id="candy-quality"><option value="0">全部</option><option value="1">普通</option><option value="2">稀有</option><option value="3">传奇</option></select></label>
+          <label>数量<input id="candy-count" type="number" min="1" value="1" required></label>
+          <button data-action="hit-candy" data-params="target=candy-id quality=candy-quality amount=candy-count">打别人糖果</button>
+        </div>
+      </section>
+      <section id="mining" hidden>
+        <h3>深海挖矿</h3>
+        <div class="row">
+          <button data-action="mining-status">查看矿洞进度</button>
+          <button data-action="open-mining" data-note="开局会使用挖矿道具。">开启挖矿</button>
+          <button data-action="mine">挖一轮</button>
+          <button data-action="claim-mining-rewards">领取挖矿奖励</button>
+        </div>
+        <div class="row">
+          <label>次数（0 按分数）<input id="quantity" type="number" min="0" value="0" required></label>
+          <label>目标分数<input id="target_score" type="number" min="1" value="5100" required></label>
+          <button data-action="mine" data-params="quantity target_score" data-note="按次数或目标分数持续使用挖矿道具。">开始挖矿</button>
+        </div>
+        <h3>海滩</h3>
+        <div class="row">
+          <label>目标 ID<input id="target" placeholder="留空为自己" inputmode="numeric" pattern="[0-9]+"></label>
+          <button data-action="beach-status">查看海滩进度</button>
+          <label>铲子次数<input id="shovel-count" type="number" min="1" max="20" value="1" required></label>
+          <button data-action="use-shovels" data-params="target amount=shovel-count" data-note="为自己最多 20 次，为他人最多 5 次。">使用铲子</button>
+          <button data-action="beach-step" data-note="领取排列奖励，按进度刷新海滩并使用铲子。">海滩一轮</button>
+          <button data-action="claim-beach">领取排列奖励</button>
+        </div>
+        <div class="row">
+          <label>兑换套装
+            <select id="index"><option value="5">第 5 套 · 海浪</option><option value="4">第 4 套 · 召唤石</option><option value="3">第 3 套 · 炮弹</option><option value="2">第 2 套 · 铲子</option><option value="1">第 1 套</option></select>
+          </label>
+          <label>兑换次数<select id="beach-all"><option value="0">仅一次</option><option value="1">连续兑换至库存不足</option></select></label>
+          <button data-action="exchange-beach" data-params="index beach_all=beach-all" data-note="连续兑换会持续消耗对应套装材料。">兑换海滩奖励</button>
+        </div>
+        <h3>海滩助力</h3>
+        <div class="row">
+          <button class="danger" data-action="help-world-beach" data-note="会逐一为世界排行榜中的其他玩家使用铲子，每人 5 把，累计消耗取决于榜单人数。">帮世界榜玩家铲沙</button>
+        </div>
+        <div class="row">
+          <label>目标 ID<input id="help-id" inputmode="numeric" pattern="[1-9][0-9]*" required></label>
+          <button data-action="help-friend-beach" data-params="target=help-id" data-note="将为目标使用 5 把铲子。">帮好友铲沙</button>
+          <label>助力类型<select id="share_type"><option value="43">铲子</option><option value="42">海浪</option></select></label>
+          <button data-action="beach-help" data-params="target=help-id share_type">海滩助力</button>
+        </div>
+      </section>
+      <section id="event" hidden>
+        <div class="row">
+          <button data-action="event-status">查看当前活动与资源</button>
+        </div>
+        <h3>活动兑换</h3>
+        <div class="row">
+          <button data-action="exchange-daily" data-note="依主账号设置执行当前活动，可能消耗海滩材料、汤圆或最多 50 次骰子。">执行日常兑换</button>
+          <button class="danger" data-action="exchange-last" data-note="按星期及活动截止时间，可能兑换全部活动材料并循环领取腊八奖励、合成最多 10 次拼图或领取公会奖励。">执行活动收尾</button>
+          <button class="danger" data-action="exchange-all-events" data-note="不检查活动截止时间。将从第 5 档到第 1 档连续兑换汤圆、圣诞、海滩、寻宝和糖果奖励，直到无法继续。可能耗尽全部可兑换材料。">全部活动连续兑换</button>
+        </div>
+        <h3>汤圆与年糕</h3>
+        <div class="row">
+          <label>汤圆兑换能量<input id="rice-energy" type="number" min="1" required></label>
+          <button data-action="exchange-rice-energy" data-params="target=rice-energy" data-note="从第 5 档往下兑换。800 至 2000 按目标总能量计算，其余按新增能量计算。整档兑换可能超过目标。">按能量兑换汤圆</button>
+        </div>
+        <div class="row">
+          <button data-action="open-steam-box">开汤圆</button>
+          <button data-action="search-rice-cake">查看汤圆数量</button>
+          <label>起始编号<input id="cake" type="number" value="1" min="1" required></label>
+          <button data-action="exchange-rice-cake" data-params="target=cake" data-note="将从起始编号向下依次兑换。">兑换年糕</button>
+        </div>
+        <div class="row">
+          <label>目标套数<input id="sets" type="number" value="1" min="1" required></label>
+          <label>每号最多领取（封）<input id="cake-limit" type="number" min="1" value="1" required></label>
+          <button data-action="mail-preview" data-query="kind=make-rice-cake" data-params="amount=sets max_mails=cake-limit">预览原料邮件</button>
+          <button data-action="make-rice-cake" data-params="amount=sets max_mails=cake-limit" data-note="将领取匹配的邮件补足原料。">制作年糕</button>
+        </div>
+        <div class="row">
+          <label>添柴目标 ID<input id="wood" pattern="[0-9]+(,[0-9]+)*" placeholder="逗号分隔，留空仅查看"></label>
+          <label>品质
+            <select id="wood-quality">
+              <option value="0">全部</option><option value="1">普通</option><option value="2">稀有</option><option value="3">传奇</option>
+              <option value="1,2">普通、稀有</option><option value="2,3">稀有、传奇</option><option value="1,3">普通、传奇</option>
+            </select>
+          </label>
+          <button data-action="add-firewood" data-params="target=wood quality=wood-quality">汤圆助力</button>
+        </div>
+        <h3>腊八与骰子</h3>
+        <div class="row">
+          <label>腊八碗
+            <select id="flag"><option value="0">填满并领取</option><option value="1">请求帮助</option><option value="2">刷新冷却</option><option value="3">循环填满、领取并刷新</option></select>
+          </label>
+          <button data-action="laba-bowl" data-params="flag">执行腊八操作</button>
+          <label>次数<input id="dice" type="number" min="1" value="1" required></label>
+          <button data-action="throw-dice" data-params="amount=dice">扔骰子</button>
+        </div>
+        <h3>领取邮件</h3>
+        <p>预览只查询邮件。实际领取按账号分别检查上限，超出上限的账号不会领取。</p>
+        <div class="row"><button data-action="mail-status">查看邮件状态</button></div>
+        <div class="row">
+          <label>邮件标题<input id="mail" list="titles" placeholder="不限标题"></label>
+          <datalist id="titles">
+            <option>煮汤圆成功开启</option><option>煮汤圆成功开启(芝麻)</option><option>煮汤圆成功开启(花生)</option>
+            <option>煮汤圆成功开启(抹茶)</option><option>煮汤圆成功开启(紫薯)</option><option>煮汤圆成功开启(草莓)</option>
+            <option>深海挖矿-赛区排名奖励</option><option>深海挖矿-全服排名奖励</option><option>乐园圈数奖励</option>
+            <option>福利礼包</option><option>邮件能量</option>
+          </datalist>
+          <label>附件类型<input id="type" inputmode="numeric" pattern="[0-9]+" placeholder="不限类型"></label>
+          <label>封数<input id="letters" type="number" min="1" value="1" required></label>
+          <label>每号最多领取（封）<input id="claim-limit" type="number" min="1" value="1" required></label>
+          <button data-action="mail-preview" data-query="kind=claim-mail" data-params="title=mail type amount=letters max_mails=claim-limit">预览匹配邮件</button>
+          <button data-action="claim-mail" data-params="title=mail type amount=letters max_mails=claim-limit">领取邮件</button>
+        </div>
+        <div class="row">
+          <label>目标总能量<input id="mail-energy" type="number" min="1" required></label>
+          <label>每号最多领取（封）<input id="energy-limit" type="number" min="1" value="1" required></label>
+          <button data-action="mail-preview" data-query="kind=claim-energy-mail&amp;title=邮件能量" data-params="amount=mail-energy max_mails=energy-limit">预览能量邮件</button>
+          <button data-action="claim-energy-mail" data-note="整封领取，最终能量可能超过目标。" data-query="title=邮件能量" data-params="amount=mail-energy max_mails=energy-limit">按总能量领邮件</button>
+        </div>
+        <div class="row">
+          <label>圣诞兑换能量<input id="xmas" type="number" min="1" required></label>
+          <button data-action="exchange-xmas" data-params="target=xmas" data-note="800 至 2000 按目标总能量计算，其他数值按新增能量计算。">圣诞兑换</button>
+        </div>
+      </section>
+      <section id="coop" hidden>
+        <h3>多账号协作</h3>
+        <p>以下操作按协作配置调用多个账号。会消耗参与账号的游戏资源，已完成的步骤无法撤回。</p>
+        <h3>海滩</h3>
+        <div class="row">
+          <button data-coop="help-me-beach" data-note="将由符合条件的助手账号为当前账号使用 5 把铲子。">请其他账号帮我铲沙</button>
+          <button data-coop="all-beach-help" data-note="所有参与账号将相互助力并领取铲子，也可能向配置中的外部账号助力。每个参与账号最多使用 5 次助力机会。">全体海滩互助</button>
+        </div>
+        <h3>组队打龙</h3>
+        <div class="row">
+          <label>小号组别<select id="coop-group">
+            <option value="1">第 1 组</option><option value="2">第 2 组</option><option value="3">第 3 组</option>
+            <option value="4">第 4 组</option><option value="5">第 5 组</option><option value="6">第 6 组</option>
+          </select></label>
+          <button data-coop="one-son-attack-boss" data-note="选中组的账号将领取炮弹、召唤龙、邀请队员并使用炮弹助战。">指定组打龙</button>
+          <button data-coop="son-attack-boss" data-note="将按小号队伍配置召唤龙、邀请队员并消耗参与账号的炮弹。">小号组队打龙</button>
+          <button data-coop="friend-attack-boss" data-note="将由本机已登录的好友账号攻击当前账号的龙。可能召唤龙并消耗多名好友的炮弹。">好友帮我打龙</button>
+        </div>
+        <h3>好友申请</h3>
+        <div class="row">
+          <button data-action="friend-requests">查看好友申请</button>
+          <label>申请账号<input id="applicant" required placeholder="输入 UID 或 all" pattern="[0-9]+|all"></label>
+          <button data-action="approve-friends" data-params="applicant" data-note="会接受该账号的好友申请。输入 all 将接受当前全部申请。">接受申请</button>
+        </div>
+        <h3>补料与拼图</h3>
+        <div class="row">
+          <label>本次补片上限<input type="number" id="piece-transfer-limit" value="1" min="1" max="90" required></label>
+          <button data-coop="piece-transfer" data-note="同公会优先接收并取消原有 1 号位请求后重新求赠，失败时可能直接赠送。会消耗供料好友的多余拼图。">好友补齐拼图</button>
+          <button data-coop="material-exchange" data-note="当前活动按缺口补海滩或汤圆材料，最多赠送三件并按设置兑换。不会领取邮件。">补料并兑换</button>
+        </div>
+        <h3>协作赠送</h3>
+        <div class="row">
+          <button data-coop="friend-gift" data-note="由其他好友账号向当前账号赠送糖果或骰子活动道具，每种活动最多 3 件，赠送后无法撤回。">好友赠送</button>
+          <button data-coop="family-gifts" data-note="按公会配置为多名玩家赠送糖果或骰子活动道具，每人每种活动最多 3 件，赠送后无法撤回。">公会赠送</button>
+        </div>
+      </section>
+      <section id="timers" hidden>
+        <p>已开启的任务按账号分别重试。签到每小时 18 分核对，全部确认后当天停止补签。每日领奖每小时 25 分复查，公会日常每小时 44 分复查。关闭任务即取消后续重试。</p>
+        <details id="guild-daily-panel">
+          <summary>自动公会日常 · 任务选择与能量门槛</summary>
+          <p>本主号下所有开启「自动公会日常」的账号共用此计划。保存后可通过单号开关或公会批量配置启用。</p>
+          <fieldset id="gd-settings" disabled>
+            <div class="row">
+              <label>今日转盘累计消耗达到<input id="gd-threshold" type="number" required min="0" max="100000" step="1"></label>
+              <label>额外 1 倍转盘上限<input id="gd-spins" type="number" required min="0" max="100" step="1"></label>
+              <button type="button" id="gd-query" data-action="guild-daily-status">查询当前账号进度</button>
+              <button type="button" id="gd-family">统计当前公会</button>
+              <button type="button" id="gd-all">统计全部账号</button>
+            </div>
+            <p>门槛按游戏服当天转盘消耗点数计算，填 0 不限。任务 5 至 8 共用转盘次数，填 0 不额外转动。遇到攻击需勾选 6，偷取需勾选 8，否则暂停。</p>
+            <p id="gd-status" role="status">查询后可查看各项实际进度，不会执行任务或领奖。</p>
+            <div id="gd-list"></div>
+            <p>勾选允许主动执行的任务，未完成的免费能量和好友能量每个整点时段最多尝试一次。其他主动动作每天每类最多一轮。未勾选的任务仍会检查领奖。全部取消可仅检查领奖。</p>
+            <div class="row">
+              <button type="button" class="primary" id="gd-save">保存共用计划</button>
+              <button type="button" id="gd-clear">取消全部勾选</button>
+              <span id="gd-count"></span>
+            </div>
+          </fieldset>
+          <div class="row">
+            <button type="button" id="gd-read">重新读取</button>
+            <p id="gd-message" role="status"></p>
+          </div>
+        </details>
+
+        <div class="row">
+          <h3>自动任务</h3>
+          <button class="primary" id="guild-open" data-command="guild-jobs">公会批量配置</button>
+          <button data-action="scheduled-tasks">当前账号任务详情</button>
+        </div>
+        <p>下方开关仅控制当前账号。按服务所在时区执行，重启后恢复已开启的任务。</p>
+        <div id="job-tools">
+          <div class="filters" id="job-filters" role="group" aria-label="按开关筛选任务">
+            <button data-view="all" aria-pressed="true">全部</button>
+            <button data-view="on" aria-pressed="false">已开启</button>
+            <button data-view="off" aria-pressed="false">未开启</button>
+          </div>
+          <input type="search" id="job-search" aria-label="搜索自动任务" placeholder="搜索任务名称">
+        </div>
+        <div id="jobs"></div>
+        <p id="no-jobs" hidden>没有匹配的自动任务</p>
+      </section>
+      <section id="records" hidden>
+        <h3>当前账号执行日志</h3>
+        <p id="log-status" role="status"></p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>时间</th><th>操作</th><th>状态</th><th>耗时</th></tr></thead>
+            <tbody id="log-list"></tbody>
+          </table>
+        </div>
+      </section>
+      <footer id="results">
+        <div class="result-heading"><h3>操作结果</h3><button type="button" id="back-to-actions">返回操作区 ↑</button></div>
+        <pre id="output" role="status"></pre>
+        <div id="report-details" hidden></div>
+      </footer>
+    </article>
+  </main>
+  <div id="result-link" hidden>
+    <button type="button" id="view-result"><span id="response-title"></span><strong>查看结果 ↓</strong></button>
+    <button type="button" id="hide-result" aria-label="收起提示">×</button>
+  </div>
+  </template>
+</body>
+</html>
