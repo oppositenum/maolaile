@@ -196,6 +196,9 @@ func (s *Server) startPlan(rt *runtime.AccountRuntime, name string, action runti
 				}
 			}
 		}()
+		if name == "monday-mining" {
+			return s.weeklyMining(ctx, rt, action, progress)
+		}
 		var delay time.Duration
 		// Spread interval jobs on a cold start. The first turn is not a
 		// catch-up batch of instantaneous game writes.
@@ -229,9 +232,6 @@ func (s *Server) startPlan(rt *runtime.AccountRuntime, name string, action runti
 					}
 					return err
 				}
-			}
-			if name == "monday-mining" && due.Weekday() != time.Monday {
-				continue
 			}
 			if name == "daily-tasks" && s.jobEnabled(rt.ID(), "full-daily") {
 				continue
@@ -396,4 +396,44 @@ func taskSummary(rt *runtime.AccountRuntime) map[string]any {
 		names = append(names, name)
 	}
 	return map[string]any{"jobs": rt.TaskStatuses(names)}
+}
+
+// A missed Monday can be recovered on startup or when enabling the job.
+// Only a confirmed group rank lets the job sleep until the following Monday.
+func (s *Server) weeklyMining(ctx context.Context, rt *runtime.AccountRuntime, action runtime.Action, p *scheduler.Progress) error {
+	now := time.Now()
+	n, _ := strconv.ParseUint(rt.ID(), 10, 64)
+	due := now.Add(time.Duration(n%60) * time.Second)
+	for ctx.Err() == nil {
+		monday := due.AddDate(0, 0, -(int(due.Weekday())+6)%7)
+		slot := dailySlots["monday-mining"][0]
+		start := time.Date(monday.Year(), monday.Month(), monday.Day(), slot/60, slot%60, 0, 0, monday.Location())
+		if due.Before(start) {
+			due = start
+		}
+		if e := p.WaitUntil(ctx, due); e != nil {
+			return e
+		}
+		p.Begin()
+		v, e := s.scheduledAction(ctx, rt, "monday-mining", action)
+		p.Finish(e)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		now = time.Now()
+		if entry, ok := v.(feature.MiningEntry); ok && e == nil {
+			log.Printf("深海挖矿 第%d期 排名已确认 新报名=%t", entry.Activity, entry.Applied)
+			due = start.AddDate(0, 0, 7)
+		} else {
+			log.Print("深海挖矿 未确认排名，稍后复查")
+			due = now.Add(2 * time.Hour)
+			if next := start.AddDate(0, 0, 7); due.After(next) {
+				due = next
+			}
+		}
+		if due.Before(now) {
+			due = now
+		}
+	}
+	return ctx.Err()
 }

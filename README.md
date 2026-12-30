@@ -150,7 +150,7 @@ go run ./cmd/legacy-jobs -owner "$OWNER_ID" -focus "$GUILD_ID" -exclude-material
 | auto-shovels | 05:05 尝试领取三档助力铲子 |
 | reset-rows | 06:00 查询拼图并重置拉取行，公会计划中指定的公会重置为第 1 至 3 行，其余为第 1 至 6 行 |
 | morning-exchange | 每天 06:30 依次尝试五类活动兑换，可能耗尽材料 |
-| monday-mining | 每周一 06:30 报名并查询排行，不自动开矿 |
+| monday-mining | 每周一 06:30 进入深海挖矿，启动或启用时补查。仅未分组账号报名，未确认排名每 2 小时复查。不会使用工具或领取奖励 |
 | morning-pull | 07:05 单独执行拉动物，与周期任务分别开关 |
 | auto-exchange-daily | 13:05 按活动配置兑换，可能投骰或使用材料 |
 | auto-exchange-last | 23:10、23:46 按日期执行收尾，可能用完活动材料 |

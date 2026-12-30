@@ -9,17 +9,51 @@ import (
 	"github.com/oppositenum/maolaile/internal/runtime"
 )
 
-// Register without starting the mining item's four-step opening sequence.
-func MondayMining(ctx context.Context, s runtime.Session) (any, error) {
-	if time.Now().Weekday() != time.Monday {
-		return nil, nil
+type MiningEntry struct {
+	Activity, Group, Rank int64
+	Applied               bool
+}
+
+func (r MiningEntry) LogDetail() string {
+	mode := "已报名"
+	if r.Applied {
+		mode = "本次报名"
 	}
-	_, e := islandCall(ctx, s, "miningApply", nil)
+	return fmt.Sprintf("深海挖矿第 %d 期，%s，第 %d 组，排名 %d", r.Activity, mode, r.Group, r.Rank)
+}
+
+// Registration and group ranking only. Never call OpenMining or use tools.
+func MondayMining(ctx context.Context, s runtime.Session) (any, error) {
+	d, e := reportState(ctx, s, "uid", "miningActivityId", "miningGroupId")
 	if e != nil {
 		return nil, e
 	}
-	_, e = islandCall(ctx, s, "getMiningRankList", url.Values{"isAllRankList": {"0"}})
-	return nil, e
+	activity, group := reportNumber(d["miningActivityId"]), reportNumber(d["miningGroupId"])
+	if idString(d["uid"]) != s.Account.ID || activity == nil || *activity <= 0 || group == nil || *group < 0 {
+		return nil, fmt.Errorf("未确认账号或深海挖矿分组，暂停报名")
+	}
+	r := MiningEntry{Activity: *activity, Group: *group}
+	if r.Group == 0 {
+		result, e := islandCall(ctx, s, "miningApply", nil)
+		if e != nil {
+			return nil, e
+		}
+		assigned := reportNumber(result["miningGroupId"])
+		if assigned == nil || *assigned <= 0 {
+			return nil, fmt.Errorf("未确认深海挖矿分组，稍后复查")
+		}
+		r.Group, r.Applied = *assigned, true
+	}
+	board, e := islandCall(ctx, s, "getMiningRankList", url.Values{"isAllRankList": {"0"}})
+	if e != nil {
+		return nil, e
+	}
+	rank := reportNumber(board["myRank"])
+	if rank == nil || *rank < 1 {
+		return nil, fmt.Errorf("第 %d 期已分组，暂未确认排名", r.Activity)
+	}
+	r.Rank = *rank
+	return r, nil
 }
 
 func OnlineCompanion(ctx context.Context, s runtime.Session) (any, error) {

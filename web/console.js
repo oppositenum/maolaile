@@ -176,7 +176,7 @@ function mountConsole(context) {
   const historyById = new Map();
   const pending = new Set();
   const jobs = new Map([
-    ["monday-mining","周一报名挖矿"],
+    ["monday-mining","每周进入深海挖矿"],
     ["morning-exchange","早间活动兑换"],
     ["auto-draw","按目标自动转盘"],
     ["auto-dragon","自动打龙与助战"],
@@ -202,7 +202,7 @@ function mountConsole(context) {
     ["animal-baseline", "记录动物初始数量"],
   ]);
   const schedules = {
-    "monday-mining":"周一 06:30 申请开矿并读取矿榜，不消耗开矿道具。",
+    "monday-mining":"周一 06:30 报名并核对分组排名。启动或开启时补查，已有分组不重复报名，未确认排名每 2 小时复查。不使用挖矿道具。",
     "morning-exchange":"每日 06:30 按第 5 至 1 档循环兑换汤圆、圣诞、海滩、小岛和糖果奖励，可能耗尽库存。",
     "auto-draw":"周一至周六 00:05、01:05、03:05、04:05 和 08:05 至 23:45 每 20 分钟检查今日能量消耗，优先公会额度。达标后跳过，未达标只补差额。每轮最多 100 次。按设置可能抽宠、消耗道具、攻击、偷取或助力。",
     "auto-dragon":"中午 12 点或晚间 21、23 点召唤并攻击自己的龙，450 秒后助战，可另选单龙五炮。会消耗召唤石和炮弹。",
