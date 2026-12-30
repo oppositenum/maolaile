@@ -467,9 +467,7 @@ function mountConsole(context) {
       if (task.running) row.className = "running";
       if (task.last_error) {
         error.className = "error";
-        const reason = String(task.last_error);
-        error.textContent = /https?:|token|password|secret|@tcp|bearer|authorization/i.test(reason)
-          ? "操作异常，请检查账号状态" : reason.slice(0, 240);
+        error.textContent = safeReason(task.last_error);
       } else error.textContent = "—";
     }
     scroll.append(table);
@@ -543,6 +541,8 @@ function mountConsole(context) {
   function safeReason(value) {
     const text = String(value || "");
     if (!text || /https?:|token|password|secret|@tcp|bearer|authorization|[a-z0-9+/_=]{32}/i.test(text)) return "请检查账号连接状态";
+    if (/context deadline exceeded|Client\.Timeout/i.test(text)) return "操作超时，结果未确认，请先核对执行进度";
+    if (/context canceled/i.test(text)) return "操作已取消，请核对执行进度";
     return text.slice(0, 200);
   }
 

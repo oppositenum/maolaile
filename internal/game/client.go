@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -57,7 +58,7 @@ func (c *Client) Login(ctx context.Context, account, password string) (LoginResu
 	query.Set("uid", account)
 	query.Set("password", password)
 	query.Set("ver", strconv.FormatInt(time.Now().UnixMilli(), 10))
-	body, err := c.getJSON(ctx, c.LoginURL+"?"+query.Encode())
+	body, err := c.getJSON(ctx, c.LoginURL+"?"+query.Encode(), false)
 	if err != nil {
 		return LoginResult{}, err
 	}
@@ -81,7 +82,7 @@ func (c *Client) Enter(ctx context.Context, token string) (Zone, error) {
 	query.Set("share_from", "null")
 	query.Set("cp_shareId", "null")
 	query.Set("now", strconv.FormatInt(time.Now().UnixMilli(), 10))
-	body, err := c.getJSON(ctx, c.ServerURL+"/zone?"+query.Encode())
+	body, err := c.getJSON(ctx, c.ServerURL+"/zone?"+query.Encode(), true)
 	if err != nil {
 		return Zone{}, err
 	}
@@ -118,7 +119,7 @@ func (c *Client) Alive(ctx context.Context, baseURL, zoneToken string) (map[stri
 	query.Set("cmd", "alive")
 	query.Set("token", zoneToken)
 	query.Set("now", strconv.FormatInt(time.Now().UnixMilli(), 10))
-	return c.getJSON(ctx, strings.TrimRight(baseURL, "/")+"/game?"+query.Encode())
+	return c.getJSON(ctx, strings.TrimRight(baseURL, "/")+"/game?"+query.Encode(), true)
 }
 
 // Call runs one game command with the account zone token.
@@ -135,12 +136,62 @@ func (c *Client) Call(ctx context.Context, baseURL, zoneToken, cmd string, extra
 			query.Set(key, value)
 		}
 	}
-	return c.getJSON(ctx, strings.TrimRight(baseURL, "/")+"/game?"+query.Encode())
+	// The game uses GET even for spending commands. Only retry known reads.
+	readOnly := false
+	switch cmd {
+	case "getMiningRankList", "getDayTasksInfo", "getBossPrizeList", "getBossHelpList", "getMailList", "getFamilyDonateList", "friendsRank":
+		readOnly = true
+	}
+	return c.getJSON(ctx, strings.TrimRight(baseURL, "/")+"/game?"+query.Encode(), readOnly)
 }
 
 var ErrZoneExpired = errors.New("区服会话已失效")
 
-func (c *Client) getJSON(ctx context.Context, rawURL string) (map[string]any, error) {
+var errSlow = errors.New("游戏服响应超时")
+var errShort = errors.New("游戏服响应中断")
+
+func responseFailure(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	var ne net.Error
+	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &ne) && ne.Timeout() {
+		return errSlow
+	}
+	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+		return errShort
+	}
+	return errors.New("游戏服连接失败，请检查网络")
+}
+
+func (c *Client) getJSON(ctx context.Context, rawURL string, safeRetry bool) (map[string]any, error) {
+	body, err := c.requestJSON(ctx, rawURL)
+	if err != errSlow && err != errShort {
+		return body, err
+	}
+	if !safeRetry {
+		return nil, fmt.Errorf("%w，操作结果未确认，请先核对进度", err)
+	}
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(800 * time.Millisecond):
+	}
+	u, e := url.Parse(rawURL)
+	if e != nil {
+		return nil, errors.New("游戏服地址无效")
+	}
+	q := u.Query()
+	q.Set("now", strconv.FormatInt(time.Now().UnixMilli(), 10))
+	u.RawQuery = q.Encode()
+	body, err = c.requestJSON(ctx, u.String())
+	if err == errSlow || err == errShort {
+		return nil, fmt.Errorf("%w，已自动重试一次，请稍后再查", err)
+	}
+	return body, err
+}
+
+func (c *Client) requestJSON(ctx context.Context, rawURL string) (map[string]any, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, fmt.Errorf("游戏服地址无效")
@@ -148,10 +199,7 @@ func (c *Client) getJSON(ctx context.Context, rawURL string) (map[string]any, er
 	req.Header.Set("User-Agent", "Mozilla/5.0")
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		return nil, fmt.Errorf("游戏服请求失败，请检查网络")
+		return nil, responseFailure(ctx, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -159,7 +207,7 @@ func (c *Client) getJSON(ctx context.Context, rawURL string) (map[string]any, er
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
 	if err != nil {
-		return nil, fmt.Errorf("读取游戏服响应失败: %w", err)
+		return nil, responseFailure(ctx, err)
 	}
 	var body map[string]any
 	if err := json.Unmarshal(raw, &body); err != nil {
