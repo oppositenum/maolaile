@@ -308,7 +308,7 @@ function mountConsole(context) {
     killed: "击杀", spent: "消耗", attacked: "攻击", boss_id: "龙编号", hp: "血量", shots: "轮数",
     used: "已使用", target: "目标", claimed: "已领取", exchanged: "已兑换", index: "编号",
     opened: "已开启", start_time: "开始时间", rolled: "已投掷", helped: "已助力", rounds: "轮数",
-    mined: "已挖矿", choice: "选格", score: "分数", reason: "原因", amount: "数量", times: "次数",
+    return_gift: "回归礼物", mined: "已挖矿", choice: "选格", score: "分数", reason: "原因", amount: "数量", times: "次数",
     received: "已收到", count: "数量", spins: "转动次数", remaining: "剩余", wait_seconds: "等待秒数",
     sets: "可配套数", limiting_id: "短缺编号", mail_energy: "邮件能量", summon_boss_stone: "召唤石",
     wheel_upgrade_174: "转盘道具", eligible: "可添柴", ready: "已煮好", added: "已添柴", preview: "仅预览",
@@ -660,7 +660,12 @@ function mountConsole(context) {
     if (dailyActions.has(action)) return summarizeDaily(results, action);
     const lines = [];
     const success = results.filter(row => !row.error);
-    if (action === "animal-board") {
+    if (action === "claim-return-gift") {
+      const counts = ["本次新领", "此前已领", "无回归资格"].map(label =>
+        label + " " + success.filter(row => row.result?.return_gift === label).length);
+      counts.push("失败或未确认 " + (results.length - success.length));
+      lines.push(counts.join("　"));
+    } else if (action === "animal-board") {
       const pulling = success.filter(row => row.result?.own_row).length;
       const unknown = success.filter(row => !row.result?.own_row && row.result?.worker_busy).length;
       lines.push("在拉 " + pulling + "　空闲 " + (success.length - pulling - unknown) + "　忙碌未定位 " + unknown + "　查询失败 " + (results.length - success.length));

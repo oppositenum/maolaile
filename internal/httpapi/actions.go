@@ -25,6 +25,8 @@ func (s *Server) actionByName(name string, r *http.Request) (runtime.Action, boo
 	switch name {
 	case "scheduled-tasks":
 		return s.scheduledTasks, true
+	case "claim-return-gift":
+		return feature.ClaimReturnGift, true
 	case "event-status":
 		return feature.EventStatus, true
 	case "boss-status":
